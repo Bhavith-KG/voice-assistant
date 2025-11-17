@@ -69,11 +69,34 @@ stop_speaking_flag = False     # Global flag to stop playback
 # TEXT CLEANUP
 # -----------------------
 def clean_text_for_speech(text):
-    """Remove punctuation and extra symbols for smoother voice output."""
-    cleaned = re.sub(r'[^\w\s]', '', text)  # remove punctuation
-    cleaned = re.sub(r'\s+', ' ', cleaned).strip()
-    return cleaned
+    """
+    Cleans text so TTS sounds natural.
+    Removes punctuation, emojis, URLs, symbols, and formats numbers.
+    """
+    if not text:
+        return ""
 
+    # Remove URLs
+    text = re.sub(r'http\S+|www\.\S+', '', text)
+
+    # Remove emojis and non-ASCII characters
+    text = text.encode('ascii', 'ignore').decode()
+
+    # Replace common abbreviations
+    text = text.replace("&", " and ")
+    text = text.replace("%", " percent ")
+    text = text.replace("+", " plus ")
+
+    # Remove punctuation
+    text = re.sub(r'[^\w\s]', ' ', text)
+
+    # Add space between numbers and letters (e.g., "10AM" -> "10 AM")
+    text = re.sub(r'(?<=\d)(?=[A-Za-z])', ' ', text)
+
+    # Remove extra spaces
+    text = re.sub(r'\s+', ' ', text).strip()
+
+    return text
 
 # -----------------------
 # ASYNC SPEECH FUNCTION
@@ -118,14 +141,14 @@ async def _speak_async(text):
 
 
 def speak_and_wait(text):
-    """Speak a message and wait until playback is complete (used for shutdown)."""
     if not text:
         return
     try:
-        import asyncio
-        asyncio.run(_speak_async(text))
+        cleaned = clean_text_for_speech(text)
+        asyncio.run(_speak_async(cleaned))
     except Exception as e:
         print(f"TTS Shutdown Error: {e}")
+
 
 
 
@@ -153,8 +176,13 @@ def stop_current_speech():
 def respond(text):
     """Speak text asynchronously (non-blocking)"""
     if text:
-        print(f"\nCharlie: {text}\n")
-        threading.Thread(target=lambda: asyncio.run(_speak_async(text)), daemon=True).start()
+        cleaned = clean_text_for_speech(text)
+        print(f"\nCharlie: {cleaned}\n")
+        threading.Thread(
+            target=lambda: asyncio.run(_speak_async(cleaned)),
+            daemon=True
+        ).start()
+
 
 
 
