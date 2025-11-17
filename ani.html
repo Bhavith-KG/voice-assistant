@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Charlie - Voice Assistant</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+  <style>
+    html,body { height:100%; margin:0; font-family:Poppins, sans-serif; background:#000; color:#fff; }
+    .center { display:flex; align-items:center; justify-content:center; height:100%; flex-direction:column; }
+    h1 { color:cyan; text-shadow:0 0 20px cyan; margin:8px; }
+    #response { margin-top:10px; color:#00ffaa; text-shadow:0 0 8px #00ffaa; }
+    #listening-indicator { margin-top:12px; color:#00ffea; opacity:0; transition:opacity .3s; }
+    #listening-indicator.active { opacity:1; }
+    /* overlay button to allow autoplay */
+    #startOverlay {
+      position:fixed; inset:0; background:linear-gradient(180deg, rgba(0,0,0,0.8), rgba(0,0,0,0.95));
+      display:flex; align-items:center; justify-content:center; z-index:9999; flex-direction:column;
+    }
+    #startBtn {
+      background:cyan; color:#000; border:none; padding:18px 28px; font-size:20px; border-radius:10px; cursor:pointer;
+      box-shadow:0 8px 30px rgba(0,255,255,0.08);
+    }
+    .reactor { margin-top:24px; width:140px; height:140px; border-radius:50%; box-shadow: 0 0 30px cyan; }
+    .small { font-size:14px; color:#aaa; margin-top:12px; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <h1>Charlie - Your AI Voice Assistant</h1>
+
+    <div class="reactor"></div>
+
+    <div id="response">Waiting to start...</div>
+    <div id="listening-indicator">🎧 Charlie is listening...</div>
+  </div>
+
+  <!-- overlay click area to unlock autoplay -->
+  <div id="startOverlay">
+    <div style="text-align:center; color:#fff; margin-bottom:14px;">
+      <h2 style="margin:0 0 6px 0;">Welcome</h2>
+      <div class="small">Click once to start Charlie (this unlocks audio)</div>
+    </div>
+    <button id="startBtn">► Start Charlie</button>
+  </div>
+
+  <!-- audio elements -->
+  <audio id="startup-sound" src="/static/sounds/startup.mp3" preload="auto"></audio>
+  <audio id="intro-sound" src="/static/sounds/intro.mp3" preload="auto"></audio>
+  <audio id="shutdown-sound" src="/static/sounds/shutdown.mp3" preload="auto"></audio>
+
+  <script>
+  const socket = io.connect("http://127.0.0.1:5000");
+  const overlay = document.getElementById("startOverlay");
+  const startBtn = document.getElementById("startBtn");
+  const startupSound = document.getElementById("startup-sound");
+  const introSound = document.getElementById("intro-sound");
+  const shutdownSound = document.getElementById("shutdown-sound");
+  const responseDiv = document.getElementById("response");
+  const listenIndicator = document.getElementById("listening-indicator");
+
+  // helper function to play and wait
+  function playAndWait(audioEl) {
+    return new Promise((resolve, reject) => {
+      audioEl.currentTime = 0;
+      const onEnded = () => { cleanup(); resolve(); };
+      const onError = e => { cleanup(); reject(e); };
+      function cleanup() {
+        audioEl.removeEventListener('ended', onEnded);
+        audioEl.removeEventListener('error', onError);
+      }
+      audioEl.addEventListener('ended', onEnded);
+      audioEl.addEventListener('error', onError);
+      const p = audioEl.play();
+      if (p) p.catch(reject);
+    });
+  }
+
+  // run intro sequence after click
+  async function runStartSequence() {
+    responseDiv.textContent = "🔋 Powering up systems...";
+    await playAndWait(startupSound);
+
+    responseDiv.textContent = "⚙️ Booting core AI modules...";
+    await playAndWait(introSound);
+
+    responseDiv.textContent = "🎧 Activating Charlie...";
+    listenIndicator.classList.add("active");
+
+    socket.emit("startup_complete", {status:"done"});
+  }
+
+  startBtn.addEventListener("click", () => {
+    overlay.style.display = "none";
+    runStartSequence();
+  });
+
+  // socket handlers
+  socket.on("state", data => {
+    if (data.status) {
+      responseDiv.textContent = data.status;
+      if (data.status.toLowerCase().includes("listening")) {
+        listenIndicator.classList.add("active");
+      }
+    }
+  });
+
+  socket.on("shutdown", data => {
+    responseDiv.textContent = data.message || "Shutting down...";
+    listenIndicator.classList.remove("active");
+    shutdownSound.play().catch(()=>{});
+    setTimeout(() => {
+      // Close the current tab automatically (works on most browsers)
+      window.open('', '_self');
+      window.close();
+    }, 2000);
+  });
+</script>
+
+</body>
+</html>
